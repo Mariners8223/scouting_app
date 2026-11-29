@@ -57,8 +57,6 @@ export function FieldMap({ view, options, selected, onSelect }: Props) {
 const styles = StyleSheet.create({
   frame: {
     width: '100%',
-    maxWidth: 520,
-    alignSelf: 'center',
     borderRadius: 12,
     borderWidth: 1,
     overflow: 'hidden',
