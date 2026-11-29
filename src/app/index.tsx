@@ -23,7 +23,7 @@ import {
   visibleQuestions,
 } from '@/form/logic';
 import type { Answers, FormSchema } from '@/form/types';
-import { useTheme } from '@/hooks/use-theme';
+import { AccentContext, useTheme } from '@/hooks/use-theme';
 import { downloadAppUpdate, restartApp } from '@/services/app-update';
 import { KEYS, loadJson, saveJson } from '@/services/storage';
 import { confirmAction, showMessage } from '@/services/dialogs';
@@ -138,7 +138,10 @@ export default function ScoutScreen() {
     for (const q of answerQuestions(active)) {
       if (!q.keepAfterSubmit) continue;
       const value = effectiveAnswer(q, answers);
-      kept[q.id] = advance && q.type === 'number' && typeof value === 'number' ? value + (q.step || 1) : value;
+      if (advance && q.type === 'number' && typeof value === 'number') kept[q.id] = value + (q.step || 1);
+      // A typed number (e.g. the match number) goes up by one too.
+      else if (advance && q.asNumber && typeof value === 'string' && /^\d+$/.test(value.trim())) kept[q.id] = String(Number(value) + 1);
+      else kept[q.id] = value;
     }
     updateAnswers(kept);
     setShowMissing(false);
@@ -211,8 +214,12 @@ export default function ScoutScreen() {
   };
 
   const isLast = index === sections.length - 1;
+  // Buttons take the colour of the alliance being scouted (colorBy), once it is chosen.
+  const allianceColor = active.colorBy?.colors[String(answers[active.colorBy.questionId] ?? '')];
+  const accent = allianceColor ?? theme.accent;
 
   return (
+    <AccentContext.Provider value={allianceColor}>
     <ThemedView style={[styles.container, { paddingTop: safeArea.top }]}>
       <View style={styles.header}>
         <View style={styles.headerTitle}>
@@ -224,7 +231,7 @@ export default function ScoutScreen() {
             {active.year} · {savedHere} saved on this device
           </ThemedText>
           <Pressable accessibilityRole="button" onPress={syncNow} disabled={syncing || pendingCount === 0}>
-            <ThemedText type="smallBold" style={{ color: pendingCount ? theme.danger : theme.accent }}>
+            <ThemedText type="smallBold" style={{ color: pendingCount ? theme.danger : accent }}>
               {syncing
                 ? `Sending ${pendingCount}…`
                 : pendingCount
@@ -282,10 +289,12 @@ export default function ScoutScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={styles.tabsScroll}
+        style={[styles.tabsScroll, { borderBottomColor: theme.border }]}
         contentContainerStyle={styles.tabs}>
         {sections.map((s) => {
           const selected = s.id === section.id;
+          // Each part of the match has its own colour (Auto, Active, Inactive, Endgame).
+          const color = s.color ?? accent;
           return (
             <Pressable
               key={s.id}
@@ -295,8 +304,17 @@ export default function ScoutScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               onPress={() => goTo(s.id)}
-              style={[styles.tab, { backgroundColor: selected ? theme.accent : theme.backgroundElement }]}>
-              <ThemedText type="smallBold" style={{ color: selected ? theme.onAccent : theme.text }}>
+              style={[
+                styles.tab,
+                {
+                  borderBottomColor: selected ? color : 'transparent',
+                  backgroundColor: selected ? `${color}22` : 'transparent',
+                },
+              ]}>
+              <View style={[styles.tabMark, { backgroundColor: color }]} />
+              <ThemedText
+                type={selected ? 'smallBold' : 'small'}
+                style={{ color: selected ? color : theme.textSecondary }}>
                 {titles.get(s.id)}
               </ThemedText>
               {showMissing && missingSectionIds.has(s.id) ? (
@@ -333,6 +351,7 @@ export default function ScoutScreen() {
         )}
       </Row>
     </ThemedView>
+    </AccentContext.Provider>
   );
 }
 
@@ -363,21 +382,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginLeft: 'auto',
   },
+  // Real tabs: one line under all of them, the open one underlined and tinted in its colour.
   tabsScroll: {
     flexGrow: 0,
+    borderBottomWidth: 1,
   },
   tabs: {
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.two,
+    paddingHorizontal: Spacing.two,
   },
   tab: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
-    minHeight: 40,
+    gap: Spacing.one + 2,
+    minHeight: 46,
     paddingHorizontal: Spacing.three,
-    borderRadius: 20,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderBottomWidth: 3,
+    marginBottom: -1,
+  },
+  tabMark: {
+    width: 8,
+    height: 8,
+    borderRadius: 2,
   },
   backdrop: {
     flex: 1,

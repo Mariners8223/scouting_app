@@ -48,6 +48,18 @@ export type Question = {
   keepAfterSubmit?: boolean;
   /** Older templates only: a fixed spreadsheet column letter. Answers now go by name (the id); see FormSchema. */
   column?: string;
+  /** enum / enumList: other options while a condition holds, e.g. no "Didn't do" when his role is Defense. */
+  optionsIf?: { condition: Condition; options: string[] };
+  /** text: the answer must match this regular expression, e.g. a team number. */
+  pattern?: string;
+  /** Shown when the answer doesn't match `pattern`. */
+  patternHint?: string;
+  /** text: show a number keyboard. */
+  numeric?: boolean;
+  /** text: send the answer to the sheet as a number (e.g. a typed match number), not as text. */
+  asNumber?: boolean;
+  /** enum / enumList: a tappable picture above the options (a key of FIELD_MAPS, e.g. "zones-2026"). */
+  map?: string;
 };
 
 export type Section = {
@@ -55,6 +67,8 @@ export type Section = {
   title: string;
   questions: Question[];
   showIf?: Condition;
+  /** Colour of this tab in the tab bar, e.g. Auto, Active, Inactive and Endgame each have their own. */
+  color?: string;
   /**
    * Numbers this tab by its place among the visible tabs with the same word, e.g. "Shift":
    * "Shift 1 · Inactive", "Shift 2 · Active"... so the numbers follow the tab order rule.
@@ -110,6 +124,8 @@ export type FormSchema = {
   constants?: Record<string, string>;
   /** Older templates only: write to fixed column letters. */
   columnLayout?: ColumnLayout;
+  /** Colours the form by an answer, e.g. red or blue buttons for the alliance being scouted. */
+  colorBy?: { questionId: string; colors: Record<string, string> };
   sections: Section[];
   orderRule?: SectionOrderRule;
 };

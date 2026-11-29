@@ -1,9 +1,11 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { FieldMap } from '@/components/form/field-map';
 import { ChoiceButtons, LabeledInput } from '@/components/ui/controls';
 import { Spacing } from '@/constants/theme';
-import { interpolate } from '@/form/logic';
+import { FIELD_MAPS } from '@/form/field-maps';
+import { answerProblem, interpolate, optionsOf } from '@/form/logic';
 import type { AnswerValue, Answers, Question } from '@/form/types';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -20,6 +22,7 @@ export function QuestionField({ question, answers, onChange, showMissing }: Prop
   const theme = useTheme();
   const value = answers[question.id];
   const label = interpolate(question.label, answers);
+  const problem = answerProblem(question, answers);
 
   if (question.type === 'header') {
     return (
@@ -47,43 +50,52 @@ export function QuestionField({ question, answers, onChange, showMissing }: Prop
           {interpolate(question.description, answers)}
         </ThemedText>
       ) : null}
-      <Input question={question} value={value} onChange={onChange} />
+      <Input question={question} answers={answers} value={value} onChange={onChange} />
+      {problem ? (
+        <ThemedText type="small" style={{ color: theme.danger }}>
+          {problem}
+        </ThemedText>
+      ) : null}
     </View>
   );
 }
 
+/** Yes is green and No is red, whatever the alliance colour. */
+const YES_NO_COLORS = { Y: '#16A34A', N: '#D93036' };
+
 function Input({
   question,
+  answers,
   value,
   onChange,
 }: {
   question: Question;
+  answers: Answers;
   value: AnswerValue | undefined;
   onChange: (value: AnswerValue | undefined) => void;
 }) {
   switch (question.type) {
     case 'enum':
-    case 'yesNo': {
-      const options = question.type === 'yesNo' ? ['N', 'Y'] : (question.options ?? []);
-      return (
-        <ChoiceButtons
-          options={options}
-          selected={typeof value === 'string' ? [value] : []}
-          // Tapping the selected option again clears it.
-          onSelect={(option) => onChange(value === option ? undefined : option)}
-        />
-      );
-    }
+    case 'yesNo':
     case 'enumList': {
-      const selected = Array.isArray(value) ? value : [];
+      const options = question.type === 'yesNo' ? ['N', 'Y'] : optionsOf(question, answers);
+      const many = question.type === 'enumList';
+      const selected = many ? (Array.isArray(value) ? value : []) : typeof value === 'string' ? [value] : [];
+      const select = (option: string) => {
+        if (!many) onChange(value === option ? undefined : option); // tapping the selected option again clears it
+        else onChange(selected.includes(option) ? selected.filter((o) => o !== option) : [...selected, option]);
+      };
+      const map = question.map ? FIELD_MAPS[question.map] : undefined;
       return (
-        <ChoiceButtons
-          options={question.options ?? []}
-          selected={selected}
-          onSelect={(option) =>
-            onChange(selected.includes(option) ? selected.filter((o) => o !== option) : [...selected, option])
-          }
-        />
+        <>
+          {map ? <FieldMap map={map} options={options} selected={selected} onSelect={select} /> : null}
+          <ChoiceButtons
+            options={options}
+            selected={selected}
+            onSelect={select}
+            colors={question.type === 'yesNo' ? YES_NO_COLORS : undefined}
+          />
+        </>
       );
     }
     case 'number':
@@ -95,6 +107,8 @@ function Input({
           value={typeof value === 'string' ? value : ''}
           onChangeText={(text) => onChange(text || undefined)}
           multiline={question.type === 'longText'}
+          keyboardType={question.numeric ? 'number-pad' : undefined}
+          inputMode={question.numeric ? 'numeric' : undefined}
         />
       );
     default:

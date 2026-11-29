@@ -67,6 +67,27 @@ export function sectionTitles(schema: FormSchema, answers: Answers) {
   return titles;
 }
 
+/** The options a choice question offers right now (`optionsIf` can swap them by another answer). */
+export function optionsOf(question: Question, answers: Answers) {
+  if (question.optionsIf && evaluate(question.optionsIf.condition, answers)) return question.optionsIf.options;
+  return question.options ?? [];
+}
+
+/** Why an answer that was given isn't valid (wrong format, or an option that isn't offered any more), or undefined. */
+export function answerProblem(question: Question, answers: Answers) {
+  const value = answers[question.id];
+  if (isEmpty(value)) return undefined;
+  if (question.pattern && typeof value === 'string' && !new RegExp(question.pattern).test(value.trim())) {
+    return question.patternHint || 'This answer isn’t in the right format';
+  }
+  if (question.type === 'enum' || question.type === 'enumList') {
+    const options = optionsOf(question, answers);
+    const chosen = Array.isArray(value) ? value : [String(value)];
+    if (chosen.some((v) => !options.includes(v))) return 'Choose again: this option isn’t available any more';
+  }
+  return undefined;
+}
+
 export function visibleQuestions(section: Section, answers: Answers) {
   return section.questions.filter((q) => evaluate(q.showIf, answers));
 }
@@ -79,7 +100,9 @@ export function effectiveAnswer(question: Question, answers: Answers): AnswerVal
 }
 
 export function isAnswered(question: Question, answers: Answers) {
-  return question.type === 'header' || !question.required || !isEmpty(effectiveAnswer(question, answers));
+  if (question.type === 'header') return true;
+  if (answerProblem(question, answers)) return false; // an invalid answer always needs fixing
+  return !question.required || !isEmpty(effectiveAnswer(question, answers));
 }
 
 /** Visible sections that still have unanswered required questions. */
@@ -98,7 +121,9 @@ export function visibleAnswers(schema: FormSchema, answers: Answers): Answers {
   for (const section of orderedSections(schema, answers)) {
     for (const q of visibleQuestions(section, answers)) {
       const value = effectiveAnswer(q, answers);
-      if (q.type !== 'header' && !isEmpty(value)) result[q.id] = value;
+      if (q.type === 'header' || isEmpty(value)) continue;
+      const number = q.asNumber && typeof value === 'string' ? Number(value.trim()) : NaN;
+      result[q.id] = Number.isFinite(number) ? number : value;
     }
   }
   return result;

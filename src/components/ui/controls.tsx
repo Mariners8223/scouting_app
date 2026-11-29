@@ -59,14 +59,17 @@ type ChoiceButtonsProps = {
   onSelect: (option: string) => void;
   /** Stack options vertically, one per row. */
   vertical?: boolean;
+  /** A colour per option for when it is selected, e.g. green Y and red N. Others use the accent. */
+  colors?: Record<string, string>;
 };
 
-export function ChoiceButtons({ options, selected, onSelect, vertical }: ChoiceButtonsProps) {
+export function ChoiceButtons({ options, selected, onSelect, vertical, colors }: ChoiceButtonsProps) {
   const theme = useTheme();
   return (
     <View style={[styles.choices, vertical && styles.choicesVertical]}>
       {options.map((option) => {
         const isSelected = selected.includes(option);
+        const color = colors?.[option] ?? theme.accent;
         return (
           <Pressable
             key={option}
@@ -76,8 +79,8 @@ export function ChoiceButtons({ options, selected, onSelect, vertical }: ChoiceB
             style={({ pressed }) => [
               styles.choice,
               {
-                backgroundColor: isSelected ? theme.accent : theme.backgroundElement,
-                borderColor: isSelected ? theme.accent : theme.border,
+                backgroundColor: isSelected ? color : theme.backgroundElement,
+                borderColor: isSelected ? color : colors?.[option] ?? theme.border,
                 opacity: pressed ? 0.7 : 1,
               },
             ]}>

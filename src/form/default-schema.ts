@@ -13,8 +13,23 @@ import type { Condition, FormSchema, Question } from './types';
 
 const RATING = ['Good', 'Mid', 'Bad', "Didn't do"];
 const ZONES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
-const PLAYED: Condition = { questionId: 'noShow', op: 'notEquals', value: 'Y' };
+/** Everything about how he played is only asked when the robot showed up. */
+const PLAYED: Condition = { questionId: 'showedUp', op: 'notEquals', value: 'N' };
 
+/** A real FRC team number: 1 to 5 digits, no leading zero. */
+export const TEAM_NUMBER = {
+  pattern: '^[1-9][0-9]{0,4}$',
+  patternHint: 'Team number: digits only, e.g. 8223',
+  numeric: true,
+} as const;
+
+/** Tab colours, so the scouter always sees which part of the match he is in. */
+export const PHASE_COLORS = {
+  auto: '#D97706', // amber
+  active: '#16A34A', // green
+  inactive: '#7C3AED', // purple
+  endgame: '#0891B2', // teal
+};
 
 function doingDefense(prefix: string): Question[] {
   return [
@@ -25,12 +40,15 @@ function doingDefense(prefix: string): Question[] {
       label: 'How successful was he at defense',
       required: true,
       options: RATING,
+      // A robot whose role was Defense did defend: no "Didn't do".
+      optionsIf: { condition: { questionId: `${prefix}Role`, op: 'equals', value: 'Defense' }, options: ['Good', 'Mid', 'Bad'] },
     },
     {
       id: `${prefix}DefenseZone`,
       type: 'enum',
       label: 'Where did he defend?',
-      options: ['Opponent alliance zone', 'Neutral zone'],
+      options: ['Alliance zone', 'Neutral zone', 'Opponent alliance zone'],
+      description: 'Alliance zone = his own alliance zone',
       showIf: { questionId: `${prefix}DefenseSuccess`, op: 'notEquals', value: "Didn't do" },
     },
   ];
@@ -43,8 +61,14 @@ function inactiveShift(prefix: string): Question[] {
       id: `${prefix}Role`,
       type: 'enumList',
       label: 'Role',
-      description:
-        'Passer = shoots fuel into his alliance zone, Collector = collects to score later, Thief = takes fuel from others, Defense = interferes with others',
+      description: [
+        'Passer: shoots fuel into his alliance zone, for his alliance to score later',
+        'Rolling fuel: pushes fuel along the floor with the robot into his alliance zone, without shooting it',
+        'Collector: collects fuel and keeps it to score in the next shift',
+        'Thief: takes fuel from the other alliance',
+        'Defense: blocks or pushes the other alliance’s robots',
+        'None: didn’t do anything useful',
+      ].join('\n'),
       required: true,
       options: ['Passer', 'Rolling fuel', 'Collector', 'Thief', 'Defense', 'None'],
     },
@@ -64,6 +88,14 @@ function activeShift(prefix: string): Question[] {
       id: `${prefix}Role`,
       type: 'enumList',
       label: 'Role',
+      description: [
+        'Cycler: collects fuel and shoots it into the hub, again and again',
+        'Passer: shoots fuel into his alliance zone for his teammates',
+        'Fuel Roller: pushes fuel along the floor with the robot toward his alliance, without shooting it',
+        'Defense: blocks or pushes the other alliance’s robots',
+        'Thief: takes fuel from the other alliance',
+        'None: didn’t do anything useful',
+      ].join('\n'),
       required: true,
       options: ['Passer', 'Fuel Roller', 'Cycler', 'Defense', 'Thief', 'None'],
     },
@@ -93,7 +125,13 @@ function activeShift(prefix: string): Question[] {
       options: ['Fight', 'Flight', 'No defense'],
     },
     ...doingDefense(prefix),
-    { id: `${prefix}PassingHeader`, type: 'header', label: 'Rolling fuel / passing' },
+    {
+      id: `${prefix}PassingHeader`,
+      type: 'header',
+      label: 'Rolling fuel / passing',
+      description:
+        'Rolling fuel = pushing fuel along the floor with the robot toward his alliance zone, instead of shooting it.\nPassing (serving) = shooting or rolling fuel to his teammates instead of scoring it himself.',
+    },
     {
       id: `${prefix}Passing`,
       type: 'enum',
@@ -129,6 +167,8 @@ export const DEFAULT_SCHEMA: FormSchema = {
   spreadsheetId: '1zo34EcLqcVrL0khhelGs_KYZyS1D0BhZFjctMLwE9tk',
   sheetName: 'Table Regular',
   constants: { from: 'Mariners' },
+  // Buttons take the colour of the alliance being scouted.
+  colorBy: { questionId: 'alliance', colors: { Red: '#D93036', Blue: '#1F6FEB' } },
   sections: [
     {
       id: 'info',
@@ -146,17 +186,19 @@ export const DEFAULT_SCHEMA: FormSchema = {
           type: 'enum',
           label: 'Event',
           required: true,
-          options: ['ISR', 'D1', 'D2', 'D3', 'D4', 'DCMP', 'Practice'],
+          options: ['D1', 'D2', 'D3', 'D4', 'DCMP', 'Practice'],
           keepAfterSubmit: true,
         },
         {
           id: 'match',
-          type: 'number',
+          type: 'text', // typed in, not a counter (changed in the app)
           label: 'Match number',
           required: true,
-          min: 1,
-          step: 1,
           keepAfterSubmit: true,
+          pattern: '^[1-9][0-9]{0,2}$',
+          patternHint: 'Match number: digits only',
+          numeric: true,
+          asNumber: true, // the dashboards' Game Number column holds numbers
         },
         {
           id: 'team',
@@ -164,12 +206,13 @@ export const DEFAULT_SCHEMA: FormSchema = {
           label: 'Team number',
           description: 'The team written in the table, not the robot in that spot on the field',
           required: true,
+          ...TEAM_NUMBER,
         },
         { id: 'alliance', type: 'enum', label: 'Alliance', required: true, options: ['Red', 'Blue'] },
         {
-          id: 'noShow',
+          id: 'showedUp',
           type: 'yesNo',
-          label: "Robot didn't show up",
+          label: 'Did the robot show up?',
           required: true,
         },
       ],
@@ -177,6 +220,7 @@ export const DEFAULT_SCHEMA: FormSchema = {
     {
       id: 'auto',
       title: 'Auto',
+      color: PHASE_COLORS.auto,
       showIf: PLAYED,
       questions: [
         {
@@ -197,22 +241,26 @@ export const DEFAULT_SCHEMA: FormSchema = {
         {
           id: 'autoShotFrom',
           type: 'enumList',
-          label: 'Where did he throw from',
+          label: 'Where did he shoot from?',
+          description: 'Tap the zones on the map (you can pick several). Non = he didn’t shoot.',
           required: true,
           options: [...ZONES, 'Non'],
+          map: 'zones-2026',
         },
         {
           id: 'autoEndZone',
           type: 'enum',
           label: 'Where did he end up',
+          description: 'Tap his zone on the map',
           required: true,
           options: ZONES,
+          map: 'zones-2026',
         },
         { id: 'autoTowerHeader', type: 'header', label: 'Tower' },
         {
           id: 'autoTowerPosition',
           type: 'enum',
-          label: 'Position',
+          label: 'To where did he climb?',
           required: true,
           options: ['Side', 'Side-Mid', 'Mid', "Didn't"],
         },
@@ -222,6 +270,7 @@ export const DEFAULT_SCHEMA: FormSchema = {
           label: 'Success?',
           required: true,
           options: ['Y', 'N', "Didn't climb"],
+          showIf: { questionId: 'autoTowerPosition', op: 'notEquals', value: "Didn't" },
         },
         {
           id: 'autoWon',
@@ -234,13 +283,14 @@ export const DEFAULT_SCHEMA: FormSchema = {
     },
     // Four shifts. The alliance that won Auto is inactive in shifts 1 and 3 and active in 2 and 4 (the
     // order rule below); the tabs are numbered in that order: "Shift 1 · Inactive", "Shift 2 · Active"...
-    { id: 'active1', title: 'Active', numberedAs: 'Shift', showIf: PLAYED, questions: activeShift('active1') },
-    { id: 'inactive1', title: 'Inactive', numberedAs: 'Shift', showIf: PLAYED, questions: inactiveShift('inactive1') },
-    { id: 'active2', title: 'Active', numberedAs: 'Shift', showIf: PLAYED, questions: activeShift('active2') },
-    { id: 'inactive2', title: 'Inactive', numberedAs: 'Shift', showIf: PLAYED, questions: inactiveShift('inactive2') },
+    { id: 'active1', title: 'Active', numberedAs: 'Shift', color: PHASE_COLORS.active, showIf: PLAYED, questions: activeShift('active1') },
+    { id: 'inactive1', title: 'Inactive', numberedAs: 'Shift', color: PHASE_COLORS.inactive, showIf: PLAYED, questions: inactiveShift('inactive1') },
+    { id: 'active2', title: 'Active', numberedAs: 'Shift', color: PHASE_COLORS.active, showIf: PLAYED, questions: activeShift('active2') },
+    { id: 'inactive2', title: 'Inactive', numberedAs: 'Shift', color: PHASE_COLORS.inactive, showIf: PLAYED, questions: inactiveShift('inactive2') },
     {
       id: 'endgame',
       title: 'Endgame',
+      color: PHASE_COLORS.endgame,
       showIf: PLAYED,
       questions: [
         {
@@ -262,7 +312,7 @@ export const DEFAULT_SCHEMA: FormSchema = {
         {
           id: 'climbPosition',
           type: 'enum',
-          label: 'Position',
+          label: 'To where did he climb?',
           required: true,
           options: ['Side', 'Side-Mid', 'Mid', "Didn't"],
         },
@@ -272,6 +322,7 @@ export const DEFAULT_SCHEMA: FormSchema = {
           label: 'Success?',
           required: true,
           options: ['Y', 'N', "Didn't climb"],
+          showIf: { questionId: 'climbPosition', op: 'notEquals', value: "Didn't" },
         },
       ],
     },

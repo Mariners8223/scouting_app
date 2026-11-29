@@ -6,10 +6,12 @@ import { CodePrompt } from '@/components/editor/code-prompt';
 import { EditorLock } from '@/components/editor/editor-lock';
 import { TemplateEditor } from '@/components/editor/template-editor';
 import { TemplatesList } from '@/components/editor/templates-list';
+import { Markdown } from '@/components/markdown';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton, Row, SwitchRow } from '@/components/ui/controls';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { TEMPLATE_GUIDE } from '@/content/template-guide';
 import { useTemplates } from '@/context/templates-context';
 import { schemaProblems } from '@/form/logic';
 import type { FormSchema } from '@/form/types';
@@ -24,6 +26,7 @@ export default function EditorScreen() {
   // The template being edited is a copy, so nothing changes until Save.
   const [draft, setDraft] = useState<FormSchema>();
   const [publishing, setPublishing] = useState(false);
+  const [reading, setReading] = useState(false);
   const [inUse, setInUse] = useState(true);
 
   const saved = templates.find((t) => t.id === draft?.id);
@@ -76,12 +79,15 @@ export default function EditorScreen() {
   return (
     <ThemedView style={[styles.container, { paddingTop: safeArea.top }]}>
       <Row style={styles.header}>
-        {draft ? <AppButton title="‹ Templates" variant="ghost" small onPress={close} /> : null}
+        {reading ? <AppButton title="‹ Back" variant="ghost" small onPress={() => setReading(false)} /> : null}
+        {draft && !reading ? <AppButton title="‹ Templates" variant="ghost" small onPress={close} /> : null}
         <ThemedText type="smallBold" style={{ flex: 1 }} numberOfLines={1}>
-          {draft ? `${draft.year} · ${draft.name}` : 'Form templates'}
+          {reading ? 'Guide: building a form' : draft ? `${draft.year} · ${draft.name}` : 'Form templates'}
         </ThemedText>
-        {draft && dirty ? <AppButton title="Save" variant="primary" small onPress={save} /> : null}
-        {draft && !dirty ? (
+        {/* The guide is for whoever builds forms, so it lives here and not in the scouters' tabs. */}
+        {!reading ? <AppButton title="Guide" variant="ghost" small onPress={() => setReading(true)} /> : null}
+        {draft && dirty && !reading ? <AppButton title="Save" variant="primary" small onPress={save} /> : null}
+        {draft && !dirty && !reading ? (
           <AppButton
             title={saved?.publishedVersion === saved?.version ? 'Published' : 'Publish'}
             variant="primary"
@@ -90,7 +96,7 @@ export default function EditorScreen() {
             onPress={startPublish}
           />
         ) : null}
-        {unlocked && !draft ? <AppButton title="Lock" variant="ghost" small onPress={() => setUnlocked(false)} /> : null}
+        {unlocked && !draft && !reading ? <AppButton title="Lock" variant="ghost" small onPress={() => setUnlocked(false)} /> : null}
       </Row>
 
       {publishing && saved ? (
@@ -112,7 +118,9 @@ export default function EditorScreen() {
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.content, { paddingBottom: safeArea.bottom + BottomTabInset + Spacing.six }]}>
-          {!unlocked ? (
+          {reading ? (
+            <Markdown markdown={TEMPLATE_GUIDE} />
+          ) : !unlocked ? (
             <EditorLock onUnlock={() => setUnlocked(true)} />
           ) : draft ? (
             <TemplateEditor draft={draft} onChange={setDraft} />

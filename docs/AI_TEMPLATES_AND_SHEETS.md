@@ -1,6 +1,6 @@
 # For AI assistants: connecting form templates to Google Sheets
 
-Read this before changing anything about templates, the sync, or the Google Sheets side. It explains how the pieces fit, the rules that keep the team's dashboards working, and exact recipes for the usual tasks. The human-facing version (Hebrew, in the app's Guide tab) is `docs/template-guide.md`; project history and setup details are in `PROJECT_NOTES.md`.
+Read this before changing anything about templates, the sync, or the Google Sheets side. It explains how the pieces fit, the rules that keep the team's dashboards working, and exact recipes for the usual tasks. The human-facing version (Hebrew, behind the Guide button in the Form Editor) is `docs/template-guide.md`; project history and setup details are in `PROJECT_NOTES.md`.
 
 ## The model in one paragraph
 
@@ -44,10 +44,18 @@ FormSchema {
   orderRule?: { questionId, variants: { [answer]: sectionId[] } },  // tab order by an answer
   columnLayout?, Question.column?  // OLDER templates only (fixed letters); don't use for new ones
 }
-Section { id, title, questions, showIf?: Condition, numberedAs?: string }  // numberedAs: "Shift" -> "Shift 2 · Active"
+Section { id, title, questions, showIf?: Condition, numberedAs?: string, color?: '#hex' }  // numberedAs: "Shift" -> "Shift 2 · Active"; color = its tab
 Question { id, type: enum|enumList|yesNo|number|text|longText|header, label, description?, required?,
-           options?, min?, max?, step?, showIf?: { questionId, op: equals|notEquals, value }, keepAfterSubmit? }
+           options?, min?, max?, step?, showIf?: { questionId, op: equals|notEquals, value }, keepAfterSubmit?,
+           optionsIf?: { condition: Condition, options }   // other options while true (no "Didn't do" when Role = Defense)
+           pattern?, patternHint?                          // text must match the regex (team number); invalid = not answered
+           numeric?, asNumber?                             // number keyboard; send the typed text as a number
+           map?: 'zones-2026' }                            // tappable picture above the options (src/form/field-maps.ts)
+FormSchema.colorBy?: { questionId, colors: { answer: '#hex' } }  // accent colour by an answer (alliance Red/Blue)
+
 ```
+
+Descriptions may use `\n` for one item per line. These extra fields are set in the JSON (`default-schema.ts`, or a published template); the editor keeps them but has no fields for them. Older app builds ignore them.
 
 `schemaProblems()` in `src/form/logic.ts` must return `[]` before publishing (phones ignore templates that fail it). Conditions are single (no AND): a tab's `showIf` and a question's `showIf` are separate, which is how "only if he played" + "only if he defended" combine.
 
