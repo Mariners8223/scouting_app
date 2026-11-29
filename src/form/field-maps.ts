@@ -1,57 +1,146 @@
 import type { ImageSourcePropType } from 'react-native';
 
 /**
- * Pictures a choice question can show above its options (Question.map), with the area of the picture
- * that picks each option. Tapping an area picks (or un-picks) that option.
+ * Pictures a choice question can show above its options (Question.map). Tapping a zone picks (or
+ * un-picks) that zone's option, and a picked zone is filled in its real shape.
  *
- * Areas are rectangles in fractions of the picture (0..1): [left, top, right, bottom].
- * Add a new season's field by adding an image to assets/images and an entry here.
+ * A map can have several views, picked by another answer (`by`): the 2026 map shows the half of the
+ * field of the alliance being scouted, so it is big enough to tap on a phone. Both halves have all 9 zones.
+ *
+ * Each view has the picture, a mask per option (white where the zone is, see `tint` in field-map.tsx)
+ * and a grid of the zone under each spot, for taps. The 2026 masks and grid were traced from the
+ * field picture by flood-filling between its white lines.
  */
-export type FieldMap = {
+export type FieldView = {
   image: ImageSourcePropType;
-  /** width / height of the image */
+  /** width / height */
   aspectRatio: number;
-  areas: { option: string; rect: [number, number, number, number] }[];
+  masks: Record<string, ImageSourcePropType>;
+  /** Rows of the picture from top to bottom, one character per cell: the option there ('0' = none). */
+  grid: string[];
 };
 
-/** [x1, y1, x2, y2] in pixels of a 2000 x 813 copy of the picture → fractions. */
-const px = (x1: number, y1: number, x2: number, y2: number): [number, number, number, number] => [
-  x1 / 2000,
-  y1 / 813,
-  x2 / 2000,
-  y2 / 813,
+export type FieldMap = {
+  /** The question whose answer picks the view, e.g. the alliance. */
+  by?: string;
+  views: Record<string, FieldView>;
+  /** View shown before that question is answered. */
+  defaultView: string;
+};
+
+/** The option under a point of the view, x and y from 0 to 1. */
+export function optionAt(view: FieldView, x: number, y: number) {
+  const row = view.grid[Math.min(view.grid.length - 1, Math.max(0, Math.floor(y * view.grid.length)))];
+  const cell = row?.[Math.min(row.length - 1, Math.max(0, Math.floor(x * row.length)))];
+  return cell && cell !== '0' ? cell : undefined;
+}
+
+export function viewOf(map: FieldMap, answer: unknown) {
+  return map.views[String(answer ?? '')] ?? map.views[map.defaultView];
+}
+
+/** The red half (left side of the field picture). */
+const RED_GRID = [
+  '888888888888888888888888888826666666664444444444444444444444',
+  '888888888888888888888888888226666666664444444444444444444444',
+  '888888888888888888888888882226666666664444444444444444444444',
+  '888888888888888888888888222226666666664444444444444444444444',
+  '888888888888888888888882222226666666664444444444444444444444',
+  '888888888888888888888822222226666666664444444444444444444444',
+  '888888888888888888888222222226666666664444444444444444444444',
+  '888888888888888888882222222226666666664444444444444444444444',
+  '888888888888888888822222222226666666664444444444444444444444',
+  '888888888888888888222222222226666666664444444444444444444444',
+  '888888888888888888222222222226666666664444444444444444444444',
+  '888888888888888882222222222226666666664444444444444444444444',
+  '888888888888888822222222222226666666664444444444444444444444',
+  '888888888888888222222222222226666666664444444444444444444444',
+  '888888888888888222222222222226666666664444444444444444444444',
+  '888888888888882222222222222226666666664444444444444444444444',
+  '888888888888882222222222222226666666664444444444444444444444',
+  '888888888888822222222222222226666666664444444444444444444444',
+  '888888888888822222222222222226666666664444444444444444444444',
+  '888888888888222222222222222226666666664444444444444444444444',
+  '888888888888222222222222222216666666664444444444444444444444',
+  '888888888882222222222222221116666666664444444444444444444444',
+  '888888888882222222222222211116666666664444444444444444444444',
+  '888888888882222222222222111111666666644444444444444444444444',
+  '333333333332222222222221111111166666444444444444444444444444',
+  '333333333322222222222211111111116664444444444444444444444444',
+  '333333333322222222222211111111111644444444444444444444444444',
+  '333333333322222222222211111111111144444444444444444444444444',
+  '333333333322222222222211111111111155555555555555555555555555',
+  '333333333322222222222211111111111755555555555555555555555555',
+  '888333333322222222222211111111117775555555555555555555555555',
+  '883333333322222222222211111111177777555555555555555555555555',
+  '833333333332222222222221111111777777755555555555555555555555',
+  '333333333332222222222222222177777777775555555555555555555555',
+  '333333333332222222222222222277777777775555555555555555555555',
+  '333333333332222222222222222277777777775555555555555555555555',
+  '999999999999222222222222222227777777775555555555555555555555',
+  '999999999999222222222222222227777777775555555555555555555555',
+  '999999999999922222222222222227777777775555555555555555555555',
+  '999999999999922222222222222227777777775555555555555555555555',
+  '999999999999992222222222222227777777775555555555555555555555',
+  '999999999999992222222222222227777777775555555555555555555555',
+  '999999999999999222222222222227777777775555555555555555555555',
+  '999999999999999222222222222227777777775555555555555555555555',
+  '999999999999999922222222222227777777775555555555555555555555',
+  '999999999999999992222222222227777777775555555555555555555555',
+  '999999999999999999222222222227777777775555555555555555555555',
+  '999999999999999999922222222227777777775555555555555555555555',
+  '999999999999999999922222222227777777775555555555555555555555',
+  '999999999999999999992222222227777777775555555555555555555555',
+  '999999999999999999999222222227777777775555555555555555555555',
+  '999999999999999999999922222227777777775555555555555555555555',
+  '999999999999999999999992222227777777775555555555555555555555',
+  '999999999999999999999999922227777777775555555555555555555555',
+  '999999999999999999999999992227777777775555555555555555555555',
+  '999999999999999999999999999227777777775555555555555555555555',
+  '999999999999999999999999999927777777775555555555555555555555',
+  '999999999999999999999999999997777777775555555555555555555555',
 ];
+/** The field is the same turned around, so the blue half's grid is the red one upside down and mirrored. */
+const BLUE_GRID = [...RED_GRID].reverse().map((row) => [...row].reverse().join(''));
 
 export const FIELD_MAPS: Record<string, FieldMap> = {
-  // REBUILT 2026: red alliance on the left, blue on the right, both sides numbered the same way.
+  // REBUILT 2026 zones 1-9.
   'zones-2026': {
-    image: require('@/assets/images/field-zones.jpg'),
-    aspectRatio: 1200 / 488,
-    areas: [
-      // Red half
-      { option: '3', rect: px(250, 345, 390, 505) },
-      { option: '8', rect: px(250, 50, 450, 345) },
-      { option: '9', rect: px(250, 505, 450, 775) },
-      { option: '2', rect: px(450, 60, 615, 300) },
-      { option: '2', rect: px(390, 300, 520, 525) },
-      { option: '2', rect: px(450, 525, 615, 760) },
-      { option: '1', rect: px(520, 300, 615, 525) },
-      { option: '6', rect: px(615, 60, 725, 400) },
-      { option: '7', rect: px(615, 400, 725, 770) },
-      { option: '4', rect: px(725, 60, 995, 400) },
-      { option: '5', rect: px(725, 400, 995, 770) },
-      // Blue half
-      { option: '5', rect: px(995, 60, 1265, 400) },
-      { option: '4', rect: px(995, 400, 1265, 770) },
-      { option: '7', rect: px(1265, 60, 1375, 400) },
-      { option: '6', rect: px(1265, 400, 1375, 770) },
-      { option: '1', rect: px(1375, 300, 1470, 525) },
-      { option: '2', rect: px(1375, 60, 1545, 300) },
-      { option: '2', rect: px(1470, 300, 1605, 525) },
-      { option: '2', rect: px(1375, 525, 1545, 760) },
-      { option: '3', rect: px(1605, 300, 1740, 460) },
-      { option: '9', rect: px(1545, 50, 1740, 300) },
-      { option: '8', rect: px(1545, 460, 1740, 775) },
-    ],
+    by: 'alliance',
+    defaultView: 'Red',
+    views: {
+      Red: {
+        image: require('@/assets/images/field/red.jpg'),
+        aspectRatio: 1.0300,
+        grid: RED_GRID,
+        masks: {
+          '1': require('@/assets/images/field/red-1.png'),
+          '2': require('@/assets/images/field/red-2.png'),
+          '3': require('@/assets/images/field/red-3.png'),
+          '4': require('@/assets/images/field/red-4.png'),
+          '5': require('@/assets/images/field/red-5.png'),
+          '6': require('@/assets/images/field/red-6.png'),
+          '7': require('@/assets/images/field/red-7.png'),
+          '8': require('@/assets/images/field/red-8.png'),
+          '9': require('@/assets/images/field/red-9.png'),
+        },
+      },
+      Blue: {
+        image: require('@/assets/images/field/blue.jpg'),
+        aspectRatio: 1.0300,
+        grid: BLUE_GRID,
+        masks: {
+          '1': require('@/assets/images/field/blue-1.png'),
+          '2': require('@/assets/images/field/blue-2.png'),
+          '3': require('@/assets/images/field/blue-3.png'),
+          '4': require('@/assets/images/field/blue-4.png'),
+          '5': require('@/assets/images/field/blue-5.png'),
+          '6': require('@/assets/images/field/blue-6.png'),
+          '7': require('@/assets/images/field/blue-7.png'),
+          '8': require('@/assets/images/field/blue-8.png'),
+          '9': require('@/assets/images/field/blue-9.png'),
+        },
+      },
+    },
   },
 };

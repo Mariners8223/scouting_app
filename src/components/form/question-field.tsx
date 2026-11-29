@@ -4,7 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import { FieldMap } from '@/components/form/field-map';
 import { ChoiceButtons, LabeledInput } from '@/components/ui/controls';
 import { Spacing } from '@/constants/theme';
-import { FIELD_MAPS } from '@/form/field-maps';
+import { FIELD_MAPS, viewOf } from '@/form/field-maps';
 import { answerProblem, interpolate, optionsOf } from '@/form/logic';
 import type { AnswerValue, Answers, Question } from '@/form/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -86,9 +86,11 @@ function Input({
         else onChange(selected.includes(option) ? selected.filter((o) => o !== option) : [...selected, option]);
       };
       const map = question.map ? FIELD_MAPS[question.map] : undefined;
+      // e.g. the half of the field of the alliance being scouted
+      const view = map ? viewOf(map, map.by ? answers[map.by] : undefined) : undefined;
       return (
         <>
-          {map ? <FieldMap map={map} options={options} selected={selected} onSelect={select} /> : null}
+          {view ? <FieldMap view={view} options={options} selected={selected} onSelect={select} /> : null}
           <ChoiceButtons
             options={options}
             selected={selected}
